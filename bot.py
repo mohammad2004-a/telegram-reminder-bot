@@ -20,7 +20,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def list_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
+    timezone_name = get_user_timezone(user_id)
 
+    if not timezone_name:
+        await update.message.reply_text(
+            "Please set your timezone first.\nExample: /timezone Europe/Berlin"
+        )
+        return
+
+    timezone = ZoneInfo(timezone_name)
     reminders = list_reminders(user_id)
 
     if not reminders:
@@ -32,9 +40,15 @@ async def list_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for reminder in reminders:
         reminder_id, message, remind_at, is_sent = reminder
 
+        utc_time = datetime.strptime(remind_at, "%Y-%m-%d %H:%M:%S").replace(
+            tzinfo=ZoneInfo("UTC")
+        )
+
+        local_time = utc_time.astimezone(timezone)
+
         text += f"ID: {reminder_id}\n"
         text += f"Message: {message}\n"
-        text += f"Time: {remind_at}\n\n"
+        text += f"Time: {local_time.strftime('%Y-%m-%d %H:%M:%S')}\n\n"
 
     await update.message.reply_text(text)
 
@@ -52,7 +66,7 @@ async def add_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             "Please set your timezone first.\nExample: /timezone Europe/Berlin"
         )
-    return
+        return
     date = context.args[0]
     time = context.args[1]
     message = " ".join(context.args[2:])
@@ -73,7 +87,7 @@ async def add_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_id=update.effective_user.id,
         chat_id=update.effective_chat.id,
         message=message,
-        remind_at=remind_at.strftime("%Y-%m-%d %H:%M:%S"),
+        remind_at=utc_time.strftime("%Y-%m-%d %H:%M:%S"),
     )
 
     await update.message.reply_text(f"Reminder saved successfully! ID: {reminder_id}")
